@@ -10,6 +10,10 @@ __pycache__/
 .pytest_cache/
 .pytest_tmp/
 logs/
+.DS_Store
+
+# the course's own template: not ours to redistribute; build_document.py reads it locally
+docs/screenshots/DE-ML Final Project Document Template-1.docx
 
 # model files (keep the folder via .gitkeep)
 models/*
