@@ -364,6 +364,26 @@ def FIG(name, caption, width_cm=14.5, max_height_cm=15.0):
     CAPTION("Figure", caption)
 
 
+SHOT_DIR = SCRATCH / "screenshots"
+SHOT_DIR.mkdir()
+
+
+def SCREENSHOT(name, caption, width_cm=14.5, max_height_cm=15.0):
+    """Insert a committed deployment screenshot (docs/screenshots/<name>) and a numbered caption under it."""
+    from PIL import Image
+    path = SHOT_DIR / name
+    if not path.exists():
+        path.write_bytes(git_bytes(f"docs/screenshots/{name}"))
+    w, h = Image.open(path).size
+    width = min(width_cm, max_height_cm * w / h)
+    paragraph = doc.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.keep_with_next = True
+    paragraph.paragraph_format.space_after = Pt(2)
+    paragraph.add_run().add_picture(str(path), width=Cm(width))
+    CAPTION("Figure", caption)
+
+
 def FIG_GRID(names_and_captions, per_row=3, width_cm=5.0, caption=""):
     """A small grid of figures (one caption for the grid)."""
     rows = [names_and_captions[i:i + per_row] for i in range(0, len(names_and_captions), per_row)]
@@ -614,14 +634,14 @@ def section_1():
          "**Deployment** (sections 8 to 10). A FastAPI service on an AWS EC2 server returns predictions and is tested "
          "end to end."])
     H2("1.4 How this document is organised")
-    P("The sections follow the course template. Sections 1 to 7 describe finished work (Phases 0 to 6c of the project "
-      "plan). Sections 8 to 11 are marked **TO BE COMPLETED** until their phase is finished. Section 12 is written now.")
+    P("The sections follow the course template. Sections 1 to 8 describe finished work (Phases 0 to 8 of the project "
+      "plan). Sections 9 to 11 are marked **TO BE COMPLETED** until their phase is finished. Section 12 is written now.")
     TABLE(["Section", "Title", "Phase", "Status"],
           [["1", "Introduction", "0", "Filled"], ["2", "Objective", "2", "Filled"],
            ["3", "Dataset Column Details", "1, 2, 4", "Filled"], ["4", "Data Cleaning and Graph Plot", "3, 4", "Filled"],
            ["5", "Model Selection and Train Each Model", "5", "Filled"], ["6", "Selecting best 3 Models", "5", "Filled"],
            ["7", "Use Meta Classifier and Create final model", "6, 6b, 6c", "Filled"],
-           ["8", "Create EC2 instance", "8", "To be completed"], ["9", "Deploy Model on EC2", "8", "To be completed"],
+           ["8", "Create EC2 instance", "8", "Filled"], ["9", "Deploy Model on EC2", "8", "To be completed"],
            ["10", "Test Model using Postman (API Call)", "9", "To be completed"],
            ["11", "Colab Link", "10", "To be completed"], ["12", "Future Scope", "-", "Filled"]],
           [2.0, 8.0, 2.4, 3.5], "Sections of this document and their status.", font=9, align=["c", "l", "c", "l"])
@@ -1338,10 +1358,28 @@ def section_7():
 
 
 def section_8():
-    PENDING(8, ["The AMI (Ubuntu image) chosen and why.", "The instance type and the reason for the choice, based on the model file size and memory use.",
-                "The key pair (the name only; never the key file).", "The security group rules: SSH only from the student's IP, one TCP port (8000) for the API.",
-                "The running instance in the EC2 console."],
-            ["AMI", "instance type", "key pair (name only, no key contents)", "security group rules", "running instance"])
+    P("The API is deployed on a single AWS EC2 instance, in an **AWS Academy Learner Lab** sandbox rather than a personal AWS account. "
+      "The sandbox restricts the usable region to `us-east-1` or `us-west-2`, the instance size to `nano`/`micro`/`small` of the `t2`/`t3` families, and reuses a "
+      "pre-provisioned key pair (`vockey`) instead of letting a new IAM key be created. These restrictions are documented in `deploy/ec2_setup.md`, which this section follows.")
+    H2("8.1 Operating system image (AMI)")
+    P("**Ubuntu Server 24.04 LTS** (64-bit x86, `ami-0a951420c495183dc`) was used instead of the 22.04 LTS the project plan originally called for. At the time of launch, this "
+      "sandbox's Quick Start list offered plain 22.04 only bundled with **SQL Server 2022 Standard**, which fails to launch on `t3.micro` (\"Microsoft SQL Server is not "
+      "supported for the instance type\"). The model was built with Python 3.10.10, while Ubuntu 24.04 ships Python 3.12; section 9 installs Python 3.10 alongside it "
+      "with the `deadsnakes` PPA so the server's virtual environment matches `models/model_meta.json` exactly.")
+    H2("8.2 Instance type, key pair and security group")
+    P("**Instance type:** `t3.micro` (2 vCPU, 1 GiB memory). The running API uses about 160 MB of memory and the model file is 1.8 MB, so this is comfortably enough, "
+      "and it is one of the sizes the sandbox allows.")
+    P("**Key pair:** `vockey`, the key pair the Learner Lab pre-provisions in `us-east-1`. Its private key is downloaded once from the lab portal's \"AWS Details\" panel "
+      "(not the EC2 console) as `labsuser.pem`, then moved to `~/.ssh/vockey.pem` with permissions `400` so it can only be read by its owner.")
+    P("**Security group:** named `launch-wizard-1` by the console (the custom name `civicai-sg` typed at launch was not applied — a cosmetic difference with no effect "
+      "on the rules). It carries exactly two inbound rules: SSH (port 22) restricted to the author's own IP address, and custom TCP port 8000 open to `0.0.0.0/0` so the "
+      "API, Postman and the grader can reach it. No other inbound rule is present.")
+    SCREENSHOT("section08_01_ami.png", "The instance's AMI (Ubuntu 24.04) and assigned key pair (`vockey`), EC2 console, Details tab.")
+    SCREENSHOT("section08_04_security_group.png", "The security group's inbound rules: TCP 8000 from anywhere, TCP 22 from the author's IP only.")
+    H2("8.3 The running instance")
+    P("The instance (`civicai-api`, `i-068f56bcdbc5f6b4d`) reached the **Running** state with all status checks passed, in availability zone `us-east-1c`, with public "
+      "IPv4 address `3.88.224.14`. This address is reassigned on every stop/start of the instance, so it was re-read at the start of each working session.")
+    SCREENSHOT("section08_05_instance_running.png", "The instance `civicai-api` running, 3/3 status checks passed, with its public IPv4 address.")
 
 
 def section_9():
