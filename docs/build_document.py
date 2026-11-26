@@ -634,15 +634,15 @@ def section_1():
          "**Deployment** (sections 8 to 10). A FastAPI service on an AWS EC2 server returns predictions and is tested "
          "end to end."])
     H2("1.4 How this document is organised")
-    P("The sections follow the course template. Sections 1 to 9 describe finished work (Phases 0 to 8 of the project "
-      "plan). Sections 10 and 11 are marked **TO BE COMPLETED** until their phase is finished. Section 12 is written now.")
+    P("The sections follow the course template. Sections 1 to 10 describe finished work (Phases 0 to 9 of the project "
+      "plan). Section 11 is marked **TO BE COMPLETED** until its phase is finished. Section 12 is written now.")
     TABLE(["Section", "Title", "Phase", "Status"],
           [["1", "Introduction", "0", "Filled"], ["2", "Objective", "2", "Filled"],
            ["3", "Dataset Column Details", "1, 2, 4", "Filled"], ["4", "Data Cleaning and Graph Plot", "3, 4", "Filled"],
            ["5", "Model Selection and Train Each Model", "5", "Filled"], ["6", "Selecting best 3 Models", "5", "Filled"],
            ["7", "Use Meta Classifier and Create final model", "6, 6b, 6c", "Filled"],
            ["8", "Create EC2 instance", "8", "Filled"], ["9", "Deploy Model on EC2", "8", "Filled"],
-           ["10", "Test Model using Postman (API Call)", "9", "To be completed"],
+           ["10", "Test Model using Postman (API Call)", "9", "Filled"],
            ["11", "Colab Link", "10", "To be completed"], ["12", "Future Scope", "-", "Filled"]],
           [2.0, 8.0, 2.4, 3.5], "Sections of this document and their status.", font=9, align=["c", "l", "c", "l"])
     P("**How to reproduce the work.** Every step below gives a command. Run them from the project root with the "
@@ -1413,9 +1413,29 @@ def section_9():
 
 
 def section_10():
-    PENDING(9, ["A valid `POST /predict` request and its response.", "Invalid requests (a missing required field, a wrong value) and the 422 error that names the field.",
-                "The same tests run with `pytest` against `API_URL`.", "The Postman collection saved in `docs/`."],
-            ["Postman: valid request", "Postman: response", "Postman: invalid request and its error"])
+    P("The deployed API was tested end to end, from outside the server, three independent ways: the smoke test script, Postman, and the project's own "
+      "`pytest` suite pointed at the live address.")
+    H2("10.1 The smoke test")
+    P("`python deploy/smoke_test.py http://3.88.224.14:8000`, run from the student's laptop, checks `/health`, `/model-info`, all 5 sample requests of "
+      "`data/sample_requests.json` (each probability must equal the saved value to 6 decimals) and all 3 invalid ones (each must answer 422 naming the "
+      "field), and the Swagger page. All **12 of 12 checks passed**.")
+    SCREENSHOT("section10_06_smoke_test.png", "The smoke test's PASS/FAIL table against the live EC2 address: 12 of 12 passed.")
+    SCREENSHOT("section10_05_swagger_docs.png", "The Swagger UI (`/docs`) served from the public address, listing `/health`, `/model-info` and `/predict`.")
+    H2("10.2 Postman")
+    P("The collection `docs/postman/civicai.postman_collection.json` was imported into Postman and its `base_url` variable pointed at the live address.")
+    SCREENSHOT("section10_01_postman_health.png", "Postman: `GET /health`, 200 OK, all tests passed.")
+    SCREENSHOT("section10_02_postman_valid_request.png", "Postman: a valid `POST /predict` request (Blocked Driveway, Staten Island).")
+    SCREENSHOT("section10_03_postman_valid_response.png", "Postman: the response — class 1 (\"resolved within 7 days\"), probability 0.998889, 8 of 8 tests passed.")
+    SCREENSHOT("section10_04_postman_invalid_422.png", "Postman: the same request with `borough` left out — 422, with the error naming the missing field.")
+    H2("10.3 `pytest` against the live address")
+    P("`tests/test_api.py` was extended (Phase 9) so the environment variable `API_URL` switches its `client` fixture from an in-process FastAPI "
+      "`TestClient` to a thin `requests`-based client pointed at a real server, without changing any test body:")
+    P("`API_URL=http://3.88.224.14:8000 python -m pytest`", italic=True)
+    P("Every test that calls the API over HTTP passed against the live instance: `/health`, `/model-info`, all 5 valid sample requests (matching the saved "
+      "probability to 6 decimals), every invalid-request case (missing field, wrong type, impossible and out-of-city coordinates), the warnings for an "
+      "unseen category and a missing `location_type`, and the Swagger/OpenAPI routes. A few tests that deliberately break the server's own environment "
+      "(a missing model file, a mismatched library version, reading the prediction log) always start their own local, in-process app instead, because "
+      "that cannot be done to someone else's running server; those are unaffected by `API_URL` and keep testing the same code locally.")
 
 
 def section_11():

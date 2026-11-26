@@ -1,18 +1,26 @@
 """Tests of the CivicAI API (Phase 7). Run from the project root:  python -m pytest
 
-They start the real app in-process (FastAPI's TestClient), which loads the real
-models/model.joblib, and send requests to it. The valid and invalid requests come from
-data/sample_requests.json (validation-split rows; the test splits are never used here).
+By default they start the real app in-process (FastAPI's TestClient), which loads the real
+models/model.joblib, and send requests to it. Set the environment variable API_URL (Phase 9) to
+run the same black-box tests (the `client` fixture) against a live, deployed API instead, for
+example:  API_URL=http://<ec2-ip>:8000 python -m pytest
+A handful of tests that deliberately break the server's own environment (a missing model file, a
+version mismatch, reading the prediction log) cannot be done against someone else's running
+server, so those always start their own local, in-process app regardless of API_URL.
+The valid and invalid requests come from data/sample_requests.json (validation-split rows; the
+test splits are never used here).
 """
 
 import json
 import logging
+import os
 import re
 from pathlib import Path
 
 import joblib
 import pandas as pd
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -26,14 +34,35 @@ VALID = SAMPLES["valid_requests"]
 INVALID = SAMPLES["invalid_requests"]
 BASE = {"complaint_type": "Noise - Residential", "borough": "BROOKLYN", "open_data_channel_type": "PHONE",
         "created_at": "2026-11-09T22:15:00"}
+API_URL = os.environ.get("API_URL")
 
 
 def fields_named(response):
     return [problem["field"] for problem in response.json()["errors"]]
 
 
+class RemoteClient:
+    """A tiny stand-in for FastAPI's TestClient, backed by `requests`, so the same test bodies
+    below run unchanged against a real deployed API_URL instead of an in-process app."""
+
+    def __init__(self, base_url):
+        self.base_url = base_url.rstrip("/")
+        self.session = requests.Session()
+
+    def get(self, path, **kwargs):
+        return self.session.get(self.base_url + path, timeout=15, **kwargs)
+
+    def post(self, path, content=None, **kwargs):
+        if content is not None:           # TestClient's `content=` is requests' `data=`
+            kwargs["data"] = content
+        return self.session.post(self.base_url + path, timeout=15, **kwargs)
+
+
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
+    if API_URL:
+        yield RemoteClient(API_URL)
+        return
     patch = pytest.MonkeyPatch()
     for name in ["CIVICAI_MODEL_PATH", "CIVICAI_META_PATH"]:
         patch.delenv(name, raising=False)
