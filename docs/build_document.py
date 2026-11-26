@@ -634,14 +634,14 @@ def section_1():
          "**Deployment** (sections 8 to 10). A FastAPI service on an AWS EC2 server returns predictions and is tested "
          "end to end."])
     H2("1.4 How this document is organised")
-    P("The sections follow the course template. Sections 1 to 8 describe finished work (Phases 0 to 8 of the project "
-      "plan). Sections 9 to 11 are marked **TO BE COMPLETED** until their phase is finished. Section 12 is written now.")
+    P("The sections follow the course template. Sections 1 to 9 describe finished work (Phases 0 to 8 of the project "
+      "plan). Sections 10 and 11 are marked **TO BE COMPLETED** until their phase is finished. Section 12 is written now.")
     TABLE(["Section", "Title", "Phase", "Status"],
           [["1", "Introduction", "0", "Filled"], ["2", "Objective", "2", "Filled"],
            ["3", "Dataset Column Details", "1, 2, 4", "Filled"], ["4", "Data Cleaning and Graph Plot", "3, 4", "Filled"],
            ["5", "Model Selection and Train Each Model", "5", "Filled"], ["6", "Selecting best 3 Models", "5", "Filled"],
            ["7", "Use Meta Classifier and Create final model", "6, 6b, 6c", "Filled"],
-           ["8", "Create EC2 instance", "8", "Filled"], ["9", "Deploy Model on EC2", "8", "To be completed"],
+           ["8", "Create EC2 instance", "8", "Filled"], ["9", "Deploy Model on EC2", "8", "Filled"],
            ["10", "Test Model using Postman (API Call)", "9", "To be completed"],
            ["11", "Colab Link", "10", "To be completed"], ["12", "Future Scope", "-", "Filled"]],
           [2.0, 8.0, 2.4, 3.5], "Sections of this document and their status.", font=9, align=["c", "l", "c", "l"])
@@ -1383,10 +1383,33 @@ def section_8():
 
 
 def section_9():
-    PENDING(8, ["The files copied to the server with `scp`, with the same folder layout.", "The virtual environment and the pinned requirements installed on the server (same scikit-learn version as in `model_meta.json`).",
-                "The first test run of `uvicorn app.main:app --host 0.0.0.0 --port 8000` from the project root.", "The `systemd` service installed and active, so the API restarts.",
-                "`GET /health` answered from the student's laptop at the public address."],
-            ["files copied to the server", "requirements installed in the virtual environment", "uvicorn running", "systemd service active", "GET /health from the laptop"])
+    P("The 11 files the API needs (section 4 of `deploy/ec2_setup.md`) were copied to `~/civicai` on the instance with `scp`, and the model's SHA-256 on the server was "
+      "compared with the local copy and found identical (`d5a5bedfd3d4...785c574`).")
+    SCREENSHOT("section09_02_files_on_server.png", "The 11 files copied to the server and the matching SHA-256 of `model.joblib`.")
+    H2("9.1 The virtual environment")
+    P("Because this instance runs Ubuntu 24.04 (section 8.1), Python 3.10 was installed alongside the system's 3.12 with the `deadsnakes` PPA, and the "
+      "virtual environment was built with `python3.10 -m venv venv`, not the system `python3`. `requirements-api.txt` was then installed into it. "
+      "The installed scikit-learn, xgboost, pandas, numpy and joblib versions were compared against `models/model_meta.json` and matched exactly "
+      "(scikit-learn 1.7.2, xgboost 3.2.0, pandas 2.3.3, numpy 2.2.6, joblib 1.6.0).")
+    SCREENSHOT("section09_03_pip_install.png", "The installed package versions (left) matching `models/model_meta.json` (right).")
+    H2("9.2 First test, in the foreground")
+    P("`./venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000`, run directly from `~/civicai`, printed `Installed Python and library versions "
+      "match models/model_meta.json`, `Model 3.0 loaded (model.joblib)`, a warm-up prediction time, and `Uvicorn running on http://0.0.0.0:8000`.")
+    SCREENSHOT("section09_04_uvicorn_foreground.png", "The API's own startup log, run in the foreground before it was installed as a service.")
+    H2("9.3 Installed as a systemd service")
+    P("`civicai.service` was copied to `/etc/systemd/system/`, then `systemctl daemon-reload` and `systemctl enable --now civicai`. The service reports "
+      "**active (running)** and **enabled**, and its own log (`journalctl -u civicai`) shows the identical startup sequence as the foreground test.")
+    SCREENSHOT("section09_05_systemd_active.png", "`systemctl status civicai`: active (running), enabled.")
+    SCREENSHOT("section09_06_journal.png", "The service's own log, confirming the model loaded and the API started under systemd.")
+    P("**Reboot test.** `sudo reboot` was run on the server; after it came back, `uptime -p` showed the instance had been up about a minute, and "
+      "`systemctl status civicai` already showed active (running) without any manual start — the service restarts itself after a crash or a reboot "
+      "(`Restart=always` in the unit file).")
+    SCREENSHOT("section09_07_reboot_test.png", "After `sudo reboot`: the service is active again on its own, a minute after boot.")
+    H2("9.4 Reached from the student's own laptop")
+    P("`GET /health` was called from the student's own computer, over the public internet (not through the SSH session), at the instance's public address. "
+      "It answered 200 with `\"status\": \"ok\"`, `\"model_loaded\": true`, `\"model_version\": \"3.0\"`, `\"versions_match_model_meta\": true`. The server's "
+      "own access log shows the request arriving from the laptop's public IP, confirming the call crossed the internet rather than staying on the server.")
+    SCREENSHOT("section09_08_health_from_laptop.png", "`GET /health` answered over the internet, with the matching line in the server's access log.")
 
 
 def section_10():
