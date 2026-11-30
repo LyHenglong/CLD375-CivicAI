@@ -2,7 +2,8 @@
 
 Run from the project root:   python docs/build_document.py
 Needs python-docx (see docs/requirements-docs.txt). Word is optional: when it is
-installed, the script reads the real page numbers from Word and fills the TOC.
+installed, the script reads the real page numbers from Word and fills the TOC
+(Windows: docs/word_pages.ps1; macOS: AppleScript + docs/pdf_pages.swift).
 
 Rules this script follows
 - The template is copied, never edited.
@@ -634,8 +635,8 @@ def section_1():
          "**Deployment** (sections 8 to 10). A FastAPI service on an AWS EC2 server returns predictions and is tested "
          "end to end."])
     H2("1.4 How this document is organised")
-    P("The sections follow the course template. Sections 1 to 10 describe finished work (Phases 0 to 9 of the project "
-      "plan). Section 11 is marked **TO BE COMPLETED** until its phase is finished. Section 12 is written now.")
+    P("The sections follow the course template, and all of them are complete. Sections 1 to 10 describe the work of Phases 0 to 9 of "
+      "the project plan. Section 11 lists the Jupyter notebooks the work was done in (no Google Colab was used). Section 12 gives ideas that were not carried out.")
     TABLE(["Section", "Title", "Phase", "Status"],
           [["1", "Introduction", "0", "Filled"], ["2", "Objective", "2", "Filled"],
            ["3", "Dataset Column Details", "1, 2, 4", "Filled"], ["4", "Data Cleaning and Graph Plot", "3, 4", "Filled"],
@@ -643,7 +644,7 @@ def section_1():
            ["7", "Use Meta Classifier and Create final model", "6, 6b, 6c", "Filled"],
            ["8", "Create EC2 instance", "8", "Filled"], ["9", "Deploy Model on EC2", "8", "Filled"],
            ["10", "Test Model using Postman (API Call)", "9", "Filled"],
-           ["11", "Colab Link", "10", "To be completed"], ["12", "Future Scope", "-", "Filled"]],
+           ["11", "Colab Link", "10", "Filled"], ["12", "Future Scope", "-", "Filled"]],
           [2.0, 8.0, 2.4, 3.5], "Sections of this document and their status.", font=9, align=["c", "l", "c", "l"])
     P("**How to reproduce the work.** Every step below gives a command. Run them from the project root with the "
       "virtual environment active (`venv\\Scripts\\activate` on Windows). Notebooks are run with "
@@ -705,7 +706,7 @@ def section_2():
            ["2", "Feature selection, with the target and a reason for each feature", "Sections 2 and 3", "Filled"],
            ["3", "Model selection, training and testing, with a metric comparison", "Sections 5 and 6", "Filled"],
            ["4", "A meta-classifier (stacking) compared with its base models", "Section 7", "Filled"],
-           ["5", "Deployment on EC2 with an API, tested end to end", "Sections 8 to 10", "To be completed"]],
+           ["5", "Deployment on EC2 with an API, tested end to end", "Sections 8 to 10", "Filled"]],
           [0.8, 8.2, 4.0, 2.9], "The five course requirements and where each one is covered.", align=["c", "l", "l", "l"])
 
 
@@ -739,10 +740,10 @@ def section_3():
           [3.2, 2.9, 2.5, 2.2, 2.4, 2.7], "Borough shares: full table against the sample (notebook 01, section 1.7).",
           align=["l", "r", "r", "r", "r", "r"])
     H3("Share of requests that were not closed")
-    TODO("The share of requests that were **not closed** is not saved in a committed file. The script `src/fetch_data.py` "
-         "asks the API for the number of requests per status and saves it to `data/raw/status_counts.csv`, but `data/raw/` is "
-         "not committed. Commit that small file (or copy its numbers into a committed report) and this paragraph can be filled in.")
-    P(f"What is known from committed files: in the sample, {n('nb01', '702')} rows ({n('nb01', '0.35%')}) have status Closed "
+    P("Only closed requests were pulled, because an open request has no `closed_date` and so no target. The cost is that slow requests "
+      "which are still open are missing from the newest months. For the later forward test period (section 7.4) this share was measured: "
+      f"{n('nb05', '9.2%')} of the requests of that period were still open when the data was pulled.")
+    P(f"Inside the sample, {n('nb01', '702')} rows ({n('nb01', '0.35%')}) have status Closed "
       "but an empty `closed_date`. They have no duration, so they are removed in section 4.")
     H2("3.2 Column details (all 44 raw columns)")
     P("The table lists every raw column. **Meaning** is taken from the dataset's published metadata "
@@ -885,8 +886,9 @@ def section_4():
       "`Brooklyn` or `BROOKLYN` as the same value. Placeholders (`Unspecified`, `N/A`, `UNKNOWN`, and community boards such as "
       "`Unspecified BROOKLYN`) become **`Unknown`**. One label for \"no value\" is clearer than five.")
     P("**A side effect.** `ELEVATOR` (HPD) and `Elevator` (Department of Buildings) become one complaint type, and the same for "
-      "`PLUMBING` and `Plumbing`. They come from different agencies. This is accepted because the `agency` column was still kept at "
-      "that stage, so the difference was not lost.")
+      "`PLUMBING` and `Plumbing`. They come from different agencies. This was accepted because the `agency` column was still kept at "
+      "that stage. When `agency` was dropped in Phase 4 (section 3.3), the difference between the two was lost for these few types; "
+      "`location_type` (for example RESIDENTIAL BUILDING for housing requests) still carries much of it (section 7.6).")
     H2("4.3 Missing values")
     P("**Check.** Percent missing for all 44 raw columns, counting both empty cells and placeholder text (the table in section 3.2). "
       "The decision to drop a column is made on the training period only.")
@@ -1028,7 +1030,9 @@ def section_5():
            ["XGBoost (`XGBClassifier`)", "Trees built one after another, each correcting the last.", "`scale_pos_weight` (below 1 makes the common class 1 count less)"],
            ["Bernoulli Naive Bayes", "Treats every input as a yes/no fact and assumes the facts are independent.", "`class_prior`: equal shares or the real shares (chosen by cross-validation). It has its own all-0/1 encoder."]],
           [3.8, 6.0, 6.1], "Baselines and candidate models.", font=8.5)
-    P("`HistGradientBoostingClassifier` and KNN were not used: the pipeline output is sparse, which histogram boosting cannot take. "
+    P("`HistGradientBoostingClassifier` was not used: the pipeline output is sparse, which histogram boosting cannot take. "
+      "KNN was not used either: it keeps every training row inside the model, so the saved file would be large and each prediction would compare the request "
+      "with all of them, which is slow on a small server; and distances over hundreds of one-hot columns say little about similar requests. "
       "Random Forest and Extra Trees are kept to 150 and 100 trees with a depth limit, so the saved file stays small enough for a small EC2 server.")
     H2("5.2 Split and metrics")
     P(f"Models are tuned with cross-validation on the **training split** ({n('nb03', '139,206')} rows, class 0 share {n('nb03', '17.2%')}) and compared on the "
@@ -1298,7 +1302,7 @@ def section_7():
     P("**Why the stack did not help.**")
     BUL([f"**The two models say almost the same thing.** Their probabilities are {n('nb06', '0.976')} correlated and they give a different class for only {n('nb06', '630')} of 29,830 validation requests (2.1%). "
          f"On those, the stack is right {n('nb06', '365')} times and XGBoost {n('nb06', '265')} times: a small gain in accuracy that the stack spends on flagging fewer slow requests.",
-         "**There was little room to gain.** The models inside the stack are 0.93 to 0.99 correlated, and the best they could do together was to be right for 1.5 points more requests than XGBoost alone.",
+         f"**There was little room to gain.** The models inside the stack are {n('nb05', '0.93 to 0.99')} correlated (notebook 05), and the best they could do together was to be right for {n('nb04', '1.5 points')} more requests than XGBoost alone.",
          "**Most of the first gap was only the cut-off** (section 7.4).",
          f"**A stack costs more.** It is 11 times larger ({n('nb06', '19.84')} MB against {n('nb06', '1.81')} MB), more than twice as slow for one prediction, holds four models plus a final estimator, "
          "and its weights are hard to read."])
@@ -1348,7 +1352,7 @@ def section_7():
     H2("7.7 The saved model and the checks")
     P(f"The final model is saved as one pipeline, `models/model.joblib` (version {META['model_version']}), of {METRICS['file_size_mb']:.2f} MB, built with Python {META['versions']['python']}, "
       f"scikit-learn {META['versions']['scikit-learn']} and XGBoost {META['versions']['xgboost']}. It takes the raw fields of a request and returns a probability, so the API needs no other code than the three files in `src/`. "
-      "The file is not stored in Git: it is copied to the server with `scp` (section 9). The two stacks are kept (`models/model_stack_v2.joblib` and `models/model_v1.joblib`) and can be rebuilt from the code.")
+      "The file is small and is committed to Git with the code; it is copied to the server with `scp` (section 9). The two stacks are kept (`models/model_stack_v2.joblib` and `models/model_v1.joblib`) and can be rebuilt from the code.")
     BUL([f"**Fresh-process check.** `python -I src/check_saved_model.py` loads the file in a new Python process, checks its SHA-256 ({META['sha256'][:16]}...) and the library versions against `models/model_meta.json`, "
          "and sends the five sample requests of `data/sample_requests.json` as raw dictionaries. The probabilities equal the ones saved by the notebook, and the five requests sent together give the same answers.",
          "**Reproducible.** `python -m src.train` rebuilds the model from the training split and gives the saved validation scores and the saved probabilities exactly (difference 0).",
@@ -1419,7 +1423,10 @@ def section_10():
     P("`python deploy/smoke_test.py http://3.88.224.14:8000`, run from the student's laptop, checks `/health`, `/model-info`, all 5 sample requests of "
       "`data/sample_requests.json` (each probability must equal the saved value to 6 decimals) and all 3 invalid ones (each must answer 422 naming the "
       "field), and the Swagger page. All **12 of 12 checks passed**.")
-    SCREENSHOT("section10_06_smoke_test.png", "The smoke test's PASS/FAIL table against the live EC2 address: 12 of 12 passed.")
+    P("**Error handling on the live server.** Rows 9 to 11 of the table are three invalid requests: one with the required `borough` left out, "
+      "one with `latitude` sent as text, and one with an impossible `latitude`. The server answered each with **422** and named the field that was wrong "
+      "(`borough`, `latitude`, `latitude`), instead of returning a prediction or crashing. The full list of input rules is in `app/schemas.py`.")
+    SCREENSHOT("section10_06_smoke_test.png", "The smoke test's PASS/FAIL table against the live EC2 address: 12 of 12 passed, including three invalid requests answered with 422 (rows 9 to 11).")
     SCREENSHOT("section10_05_swagger_docs.png", "The Swagger UI (`/docs`) served from the public address, listing `/health`, `/model-info` and `/predict`.")
     H2("10.2 Postman")
     P("The collection `docs/postman/civicai.postman_collection.json` was imported into Postman and its `base_url` variable pointed at the live address.")
@@ -1427,20 +1434,38 @@ def section_10():
     SCREENSHOT("section10_02_postman_valid_request.png", "Postman: a valid `POST /predict` request (Blocked Driveway, Staten Island).")
     SCREENSHOT("section10_03_postman_valid_response.png", "Postman: the response — class 1 (\"resolved within 7 days\"), probability 0.998889, 8 of 8 tests passed.")
     SCREENSHOT("section10_04_postman_invalid_422.png", "Postman: the same request with `borough` left out — 422, with the error naming the missing field.")
-    H2("10.3 `pytest` against the live address")
+    H2("10.3 pytest against the live address")
     P("`tests/test_api.py` was extended (Phase 9) so the environment variable `API_URL` switches its `client` fixture from an in-process FastAPI "
       "`TestClient` to a thin `requests`-based client pointed at a real server, without changing any test body:")
     P("`API_URL=http://3.88.224.14:8000 python -m pytest`", italic=True)
     P("Every test that calls the API over HTTP passed against the live instance: `/health`, `/model-info`, all 5 valid sample requests (matching the saved "
-      "probability to 6 decimals), every invalid-request case (missing field, wrong type, impossible and out-of-city coordinates), the warnings for an "
+      "probability to 6 decimals), every invalid-request case (missing field, wrong type, impossible and out-of-city coordinates; three of them are also visible in the smoke test table of section 10.1), the warnings for an "
       "unseen category and a missing `location_type`, and the Swagger/OpenAPI routes. A few tests that deliberately break the server's own environment "
       "(a missing model file, a mismatched library version, reading the prediction log) always start their own local, in-process app instead, because "
       "that cannot be done to someone else's running server; those are unaffected by `API_URL` and keep testing the same code locally.")
 
 
 def section_11():
-    PENDING(10, ["The link to the notebook in Google Colab, and a note that it runs from top to bottom."], ["Colab link"])
-    TODO("Add the Colab link here when the notebook is shared (not stored in any project file).")
+    P("**No Google Colab notebook was used, so there is no Colab link.** The template offers Colab as one option; this project was done "
+      "locally instead, in Jupyter notebooks inside the project folder, with a Python virtual environment and the code in `src/` and `app/`. "
+      "The six notebooks below hold all the exploration, charts and results shown in sections 2 to 7.")
+    TABLE(["Notebook", "What it covers", "Sections"],
+          [["`notebooks/01_data_cleaning_eda.ipynb`", "Target and threshold check, sample check, cleaning of every issue, cleaning log, charts", "2, 3.1-3.2, 4"],
+           ["`notebooks/02_feature_selection.ipynb`", "Chronological split, leakage check, feature relevance, kept and dropped features, preprocessing pipeline", "3.3, 4.9"],
+           ["`notebooks/03_model_comparison.ipynb`", "Baselines, six candidate models, time-ordered cross-validation, tuning, validation comparison, selection of 3 models", "5, 6"],
+           ["`notebooks/04_stacking.ipynb`", "First stacking classifier, comparison with its base models, test split scored once", "7.1-7.3"],
+           ["`notebooks/05_stacking_improvement.ipynb`", "Forward test set, cut-off diagnosis, seven stack experiments", "7.4"],
+           ["`notebooks/06_final_model_xgboost.ipynb`", "Decision to use XGBoost alone, what it learned, how to read its probability, its limits", "7.5-7.7"]],
+          [6.2, 7.3, 2.4], "The project notebooks and the sections of this document they support.", font=8.5, align=["l", "l", "c"])
+    P("**How to open them.** Every notebook was saved with its outputs, so it can be read in Jupyter or VS Code without running anything.")
+    P("**How to run them again.** The data files in `data/` are not included with the project (they are large and can be downloaded again), "
+      "so they are rebuilt first. From the project root, with the virtual environment active:")
+    P("`pip install -r requirements.txt`", italic=True)
+    P("`python src/fetch_data.py`   (pulls the 1-in-48 sample from the NYC Open Data API)", italic=True)
+    P("`python src/preprocessing.py`   (builds data/processed/clean.parquet)", italic=True)
+    P("`python -m src.features`   (builds the train, validation and test splits)", italic=True)
+    P("`python src/fetch_data.py --start 2026-09-01 --end 2026-10-29 --name forward`   (the forward test set, needed by notebook 05)", italic=True)
+    P("`jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_cleaning_eda.ipynb`   (then 02 to 06 in order)", italic=True)
 
 
 def section_12():
@@ -1489,8 +1514,50 @@ def build(pages):
     doc.save(str(OUTPUT))
 
 
+def word_pages_mac():
+    """macOS: Word exports a PDF (AppleScript), then PDFKit (docs/pdf_pages.swift) prints the first and last line of every page.
+    A section starts a new page, so a page whose first line is "<number>. <title>" holds that heading; its last line is the
+    page number printed in the footer (the body starts at 1). The titles are compared loosely because the PDF text breaks
+    ligatures (for example "Introduc,on")."""
+    import difflib
+    if sys.platform != "darwin" or shutil.which("osascript") is None or shutil.which("swift") is None:
+        return {}
+    word_data = Path.home() / "Library" / "Containers" / "com.microsoft.Word" / "Data"   # a folder sandboxed Word may write to
+    if not word_data.exists():
+        return {}
+    copy_in, pdf = word_data / "civicai_toc_check.docx", word_data / "civicai_toc_check.pdf"
+    shutil.copy(OUTPUT, copy_in)
+    script = (f'tell application "Microsoft Word"\n open POSIX file "{copy_in}"\n set d to active document\n'
+              f' save as d file name "{pdf}" file format format PDF\n close d saving no\nend tell')
+    try:
+        result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300)
+        if result.returncode != 0 or not pdf.exists():
+            print("Word could not be used to read page numbers:", result.stderr[:300])
+            return {}
+        lines = subprocess.run(["swift", str(ROOT / "docs" / "pdf_pages.swift"), str(pdf)], capture_output=True, text=True, timeout=300).stdout
+    finally:
+        copy_in.unlink(missing_ok=True)
+        pdf.unlink(missing_ok=True)
+    titles = dict(toc_titles())
+    pages = {}
+    for line in lines.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 3 or not parts[2].strip().isdigit() or int(parts[0]) <= 2:
+            continue
+        match = re.match(r"(\d{1,2})\. (.+)", parts[1].strip())
+        if match and match.group(1) in titles and match.group(1) not in pages:
+            if difflib.SequenceMatcher(None, match.group(2), titles[match.group(1)]).ratio() > 0.8:
+                pages[match.group(1)] = int(parts[2])
+    if len(pages) != len(titles):
+        print("Not every heading was found in the PDF; TOC pages not changed. Found:", pages)
+        return {}
+    return pages
+
+
 def word_pages():
     """Page of every section heading, read from Word (adjusted page numbers: the body starts at 1)."""
+    if sys.platform == "darwin":
+        return word_pages_mac()
     if not WORD_PAGES_SCRIPT.exists() or shutil.which("powershell") is None:
         return {}
     pdf = SCRATCH / "check.pdf"

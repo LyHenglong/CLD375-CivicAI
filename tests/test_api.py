@@ -326,7 +326,8 @@ def test_startup_logs_a_warning_when_versions_differ(tmp_path, monkeypatch, capl
         with TestClient(create_app()) as other:
             health = other.get("/health").json()
     assert any("VERSION MISMATCH" in r.message and "scikit-learn" in r.message for r in caplog.records)
-    assert health["versions_match_model_meta"] is False and "scikit-learn" in health["version_mismatches"][0]
+    # any position: on a machine whose Python also differs from model_meta.json, the Python line comes first
+    assert health["versions_match_model_meta"] is False and any("scikit-learn" in m for m in health["version_mismatches"])
 
 
 # ---------------------------------------------------------------- logging and consistency

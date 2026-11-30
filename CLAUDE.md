@@ -1,10 +1,45 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # CivicAI - Claude Code Execution Guide
 
 Nov 10, 2026 · @Penguin
 
+## 0. Quick reference (commands & architecture)
+
+**Setup and everyday commands** (run from the project root with the project virtual environment active; no linter is configured):
+
+```bash
+pip install -r requirements.txt          # full dev install (pandas, sklearn, xgboost, fastapi, pytest, ...)
+python -m pytest                         # all tests (tests/test_api.py), ~10s
+python -m pytest tests/test_api.py::test_name   # a single test
+API_URL=http://<ec2-ip>:8000 python -m pytest    # same tests against a live deployment (Phase 9)
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000   # run the API locally, then open /docs
+python -I src/check_saved_model.py       # load models/model.joblib in a clean process and sanity-check it
+python -m src.train                      # refit the final XGBoost on train, compare to saved validation results and models/model.joblib
+                                         # flags: --stack (v2 stack), --v1 (v1 stack), --candidates; never reads the test split
+python src/fetch_data.py --start <date> --end <date> --name <name>   # pull a dated slice from Socrata
+python deploy/smoke_test.py <base_url>   # PASS/FAIL table against a running API (local or EC2)
+python -m streamlit run app/streamlit_app.py   # optional manual tester for the API (streamlit is NOT in requirements.txt)
+```
+
+**Current status (Nov 30):** Phases 0-9 are committed (EC2 deployment verified on an AWS Academy Learner Lab instance, document sections 8-10 written). Document audit against the rubric (Nov 30): text fixes, section 11 and the macOS TOC refresh are done in `docs/build_document.py`. No new EC2 session is needed: section 10.1 now points to rows 9-11 of the existing live smoke-test screenshot as the error-handling evidence. Only the student's name on the cover is left (typed in Word). The rest of Phase 10 (`reports/summary.md`, `README.md`) was set aside by the student: it is not graded.
+
+**Local environment caveat:** the macOS `.venv` runs Python 3.12, while the model was built with 3.10.10, so locally 69 of 71 tests pass and the two version-check tests (`test_health_reports_a_loaded_model`, `test_startup_logs_a_warning_when_versions_differ`) fail on the Python minor-version mismatch. That is expected here, not a regression; on EC2 (Python 3.10) all should pass.
+
+**Architecture — two independent halves that only meet at `models/model.joblib`:**
+
+- `src/` is the ML pipeline, used in notebooks and training, never imported for its own sake by the API except for three files. `fetch_data.py` (Socrata pull) → `preprocessing.py` / `features.py` (cleaning, `FINAL_FEATURES`, the `ColumnTransformer` + `RequestCleaner`, chronological split) → `train.py` (baselines, candidate models, `StackingClassifier` builders, the final `build_final_model`). Everything here fits on the training split only and is explained in `notebooks/01`-`06`.
+- `app/` is the deployed FastAPI service and only needs three `src` files at runtime (`src/__init__.py`, `features.py`, `preprocessing.py`) plus the saved pipeline — it never calls `train.py` or touches raw data. `predictor.py` loads `models/model.joblib` once at startup (env vars `CIVICAI_MODEL_PATH`, `CIVICAI_META_PATH`, `CIVICAI_LOG_DIR`, `CIVICAI_WARMUP`) and derives time features from `created_at` the same way training did; `schemas.py` holds every input validation rule (see Section 6 below for the full field table); `main.py` wires the `/health`, `/model-info`, `/predict` routes and turns Pydantic errors into the plain-language 422 format.
+- The saved artifact is a single scikit-learn `Pipeline` (`clean` → `encode` → `XGBClassifier`), not the `StackingClassifier` — Section 3 explains why the stack was built and compared but not deployed. `models/model_meta.json` is the contract between training and serving: library versions, the 9 raw input fields, the decision threshold, split dates. Changing the model means rebuilding this file too, and `requirements-api.txt` must keep matching it (see the version table at the end of Section 6).
+- `deploy/` only ever contains static files + a runbook (`ec2_setup.md`) — per the working rules below, never run `aws`/`ssh`/`scp` yourself.
+
+See Section 2 for the rules that override convenience (never read secrets, never touch AWS, fit transformers on train only, work one phase at a time and stop for approval), Section 3 for the fixed project facts (target, split, selected models), Section 4 for the full repo layout, and Section 6 for the complete API contract.
+
 ## 1. Mission
 
-You are building CivicAI, a university project due **Thursday, November 26, 2026, 11:59 pm**: a classifier that predicts whether an NYC 311 service request will be resolved within a set time, deployed on AWS EC2 behind a FastAPI backend.
+You are building CivicAI, a university project due **Tuesday, December 1, 2026** (moved from Thursday, November 26): a classifier that predicts whether an NYC 311 service request will be resolved within a set time, deployed on AWS EC2 behind a FastAPI backend.
 
 The student must be able to explain every step in writing and in a demo, so write simple, readable code with short comments, and explain what you did after each phase.
 
@@ -29,7 +64,7 @@ These rules override convenience. If a rule conflicts with a task, stop and ask 
 - Make small, reviewable changes. Commit to Git at the end of each phase with a clear message.
 - Fix random seeds (`random_state=42`) so results are repeatable.
 - Put explanations the student can reuse in the report into notebook markdown cells.
-- **Project document.** `docs/CivicAI_Project_Document.docx` is built from the course template (`docs/screenshots/DE-ML Final Project Document Template-1.docx`, never edited) by `python docs/build_document.py` (needs `docs/requirements-docs.txt`). At the end of each later phase, update the matching sections in `docs/build_document.py` from saved, **committed** files only (`git show HEAD:<file>`; every typed number is checked against its source file), remove the "TO BE COMPLETED" marker only for sections that are finished, rebuild (the script refreshes the TOC page numbers when Word is installed), and commit the document with the phase. Sections 1 to 7 and 12 are done (section 7, "Use Meta Classifier and Create final model", was written after Phase 6c and covers the stacks, the decision to deploy XGBoost alone and its interpretation). Sections 8 and 9 are filled in Phase 8, section 10 in Phase 9, section 11 in Phase 10. The student fills in the member name on the cover and the screenshots and Colab link; tell them to re-check the TOC page numbers in Word at the end.
+- **Project document.** `docs/CivicAI_Project_Document.docx` is built from the course template (`docs/screenshots/DE-ML Final Project Document Template-1.docx`, never edited) by `python docs/build_document.py` (needs `docs/requirements-docs.txt`). At the end of each later phase, update the matching sections in `docs/build_document.py` from saved, **committed** files only (`git show HEAD:<file>`; every typed number is checked against its source file), remove the "TO BE COMPLETED" marker only for sections that are finished, rebuild (the script refreshes the TOC page numbers when Word is installed: `docs/word_pages.ps1` on Windows, AppleScript + `docs/pdf_pages.swift` on macOS), and commit the document with the phase. Sections 1 to 7 and 12 are done (section 7, "Use Meta Classifier and Create final model", was written after Phase 6c and covers the stacks, the decision to deploy XGBoost alone and its interpretation). Sections 8 and 9 were filled in Phase 8 and section 10 in Phase 9. Section 11 ("Colab Link", a template heading that must stay) says no Colab was used: the work was done locally in the six Jupyter notebooks, which it lists with run steps; do not add a GitHub or Colab link. The student types the member name on the cover in Word after the final build (the script leaves `MEMBER NAME`) and takes the screenshots; tell them to re-check the TOC page numbers in Word at the end.
 
 **Data and modeling**
 
@@ -126,7 +161,7 @@ civicai-ec2/
     schemas.py
     predictor.py
     __init__.py
-    streamlit_app.py      # optional, not built
+    streamlit_app.py      # optional manual API tester (built after Phase 7; not deployed, not tested)
   tests/
     test_api.py
   deploy/
@@ -157,8 +192,8 @@ Do the phases in order. Each phase ends with its acceptance check, a short summa
 | 6b. Stack improvement | Nov 12 | In notebook 05: freeze v1 (tag `phase6-v1`); build a fresh forward test set; diagnose the gap to XGBoost (it was the decision threshold: 0.73 points at 0.5, 0.08 with tuned cut-offs); run 7 experiments logged in `reports/stacking_experiments.csv` (v1 members with a tuned cut-off, with and without class weights; XGBoost+LR+NB; XGBoost+LR+NB+RF; XGBoost+LR; two XGBoost depths; a gradient boosting final estimator); pick the winner by validation macro F1; refit on train only; score the forward test once | Done: winner XGBoost+LR+NB+RF, cut-off 0.61. Success criterion not met on validation (-0.12 points vs XGBoost alone); level with XGBoost alone on the clean forward test; +3.0 points over v1 |
 | 6c. Final model: XGBoost alone | Nov 13 | Apply the instructor's rule (use XGBoost when the stack is not as good); save XGBoost alone as `models/model.joblib` (version 3.0) and keep the stacks as comparison; write the interpretation in notebook 06 (decision, why the stack did not help, what XGBoost is, what it learned, single-request explanations, how far the probability can be trusted, where it is weaker, what happens when optional fields are missing); update the API, tests and Postman collection | Done: validation macro F1 0.8351; clean forward test 0.8070; 71 tests pass; median 62 ms per request over HTTP |
 | 7. API | Nov 20-21 | Build the FastAPI app as specified in Section 6 and the tests in `tests/test_api.py` | `pytest` passes; `uvicorn app.main:app` runs locally; `/docs` shows the routes. Done: 71 tests pass (after Phase 6c); also tested over real HTTP with uvicorn; Postman collection in `docs/postman/` |
-| 8. Deployment files | Nov 21-22 | Write `deploy/civicai.service`, `deploy/ec2_setup.md` (Section 7), `deploy/copy_to_ec2.ps1`, `deploy/smoke_test.py` and `deploy/screenshot_checklist.md`; the student runs them on EC2 | The student reports that `GET /health` works at the public address. Done locally in Phase 8: the 11 copied files plus a venv built only from `requirements-api.txt` start with the unit's command and pass the smoke test (12 of 12); the copy script was tested with `-DryRun` and `-StageTo` (nothing was sent anywhere) |
-| 9. End-to-end tests | Nov 23-24 | Make `tests/test_api.py` run against a remote URL from the `API_URL` environment variable; add a Postman collection under `docs/`; list the screenshots the student must capture | Valid and invalid requests behave as in Section 6 against the live EC2 API |
+| 8. Deployment files | Nov 21-22 | Write `deploy/civicai.service`, `deploy/ec2_setup.md` (Section 7), `deploy/copy_to_ec2.ps1`, `deploy/smoke_test.py` and `deploy/screenshot_checklist.md`; the student runs them on EC2 | The student reports that `GET /health` works at the public address. Done: deployed on EC2 (Ubuntu 24.04 with Python 3.10 from deadsnakes, systemd, reboot test) and `/health` reached from the laptop. Also done locally in Phase 8: the 11 copied files plus a venv built only from `requirements-api.txt` start with the unit's command and pass the smoke test (12 of 12); the copy script was tested with `-DryRun` and `-StageTo` (nothing was sent anywhere) |
+| 9. End-to-end tests | Nov 23-24 | Make `tests/test_api.py` run against a remote URL from the `API_URL` environment variable; add a Postman collection under `docs/`; list the screenshots the student must capture | Valid and invalid requests behave as in Section 6 against the live EC2 API. Done: smoke test 12 of 12, Postman and `pytest` against the live address; section 10 written |
 | 10. Report support | Nov 24-25 | Write `reports/summary.md` with results tables, figure list and limitations, and a `README.md` with run steps | Every number in the summary comes from a saved results file |
 
 ## 6. API specification
