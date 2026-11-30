@@ -289,15 +289,15 @@ Postman: import `docs/postman/civicai.postman_collection.json`; its variable `ba
 
 ## 7. EC2 deployment
 
-You write the files and the step-by-step commands. The student runs them on their own AWS account, because you must not hold AWS credentials or key files.
+You write the files and the step-by-step commands. The student runs them in their **AWS Academy Learner Lab sandbox** (not a personal AWS account) from a **Mac**, because you must not hold AWS credentials or key files. The runbook was rewritten for that set-up after the original plan (Singapore, Ubuntu 22.04, Windows) turned out not to fit the sandbox.
 
 **Built in Phase 8, in `deploy/`:**
 
 | File | What it is |
 | --- | --- |
-| `ec2_setup.md` | The runbook for a first-time student. **Part A**: AWS console choices with the reason for each. **Part B**: the commands (copy with scp, build the venv, foreground test, install the systemd unit, reboot test, update the model later). **C**: troubleshooting table |
+| `ec2_setup.md` | The runbook for a first-time student, for the Learner Lab and macOS Terminal. **Section 0**: the sandbox rules (session timer, fixed regions, allowed sizes, no IAM or Billing access, pre-made `vockey`). **Part A**: lab portal and AWS console choices with the reason for each. **Part B**: the commands (copy with scp, build the venv, foreground test, install the systemd unit, reboot test, update the model later). **C**: troubleshooting table |
 | `civicai.service` | The systemd unit, commented line by line in plain words |
-| `copy_to_ec2.ps1` | Copies the 11 files with scp. Mandatory parameters `-KeyPath -HostName -User` (no defaults); `-DryRun` prints the commands; `-StageTo <folder>` copies the same list locally; checks the files exist, that `model.joblib` matches the SHA-256 in `model_meta.json`, that `civicai.service` and `requirements-api.txt` have LF line endings; refuses `.pem`/`.key`/`.env`, `data/`, `notebooks/`, `.git` and anything not on the list; refuses a key inside the project folder; compares the model's SHA-256 on the server afterwards |
+| `copy_to_ec2.ps1` | Windows only, **not used** in the actual deployment (the Mac runbook uses plain `scp` commands in step B3). Copies the 11 files with scp. Mandatory parameters `-KeyPath -HostName -User` (no defaults); `-DryRun` prints the commands; `-StageTo <folder>` copies the same list locally; checks the files exist, that `model.joblib` matches the SHA-256 in `model_meta.json`, that `civicai.service` and `requirements-api.txt` have LF line endings; refuses `.pem`/`.key`/`.env`, `data/`, `notebooks/`, `.git` and anything not on the list; refuses a key inside the project folder; compares the model's SHA-256 on the server afterwards |
 | `smoke_test.py` | `python deploy/smoke_test.py <base_url>`: checks `/health`, `/model-info`, the 5 valid sample requests (probability to 6 decimals) and the 3 invalid ones (422 naming the field), `/docs`; prints a PASS/FAIL table; exit code 0 only if all pass |
 | `screenshot_checklist.md` | The 19 screenshots for sections 8, 9 and 10, in order, with file names and the document placeholder each one fills |
 
@@ -305,19 +305,20 @@ You write the files and the step-by-step commands. The student runs them on thei
 
 | Item | Choice |
 | --- | --- |
-| Billing | An AWS Budgets alert **before** launching anything |
-| Region | Asia Pacific (Singapore) `ap-southeast-1`, the nearest to Cambodia |
-| AMI | Ubuntu Server **22.04 LTS**, 64-bit x86 (system Python 3.10.12; the model was built with 3.10.10). On 24.04 (Python 3.12) the runbook gives the `deadsnakes` commands for Python 3.10 |
-| Instance type | **t3.micro** (2 vCPU, 1 GiB), or the type the wizard labels "Free tier eligible" (free-tier rules changed on 15 July 2025: older accounts get 12 months of 750 hours, newer accounts a credit-based Free plan); the API uses about 160 MB of memory |
-| Key pair | `civicai-key`, RSA, `.pem`, stored in `%USERPROFILE%\.ssh` **outside the project**; Windows permissions fixed with `icacls` |
-| Security group | `civicai-sg`: SSH 22 from **My IP** only, custom TCP 8000 from `0.0.0.0/0` for the demo (a trade-off: no login, no HTTPS; close it after grading), nothing else |
-| Disk | Default 8 GiB gp3 |
-| Elastic IP | Skip by default: since 2024 AWS charges about 0.005 USD per hour for every public IPv4 address, in use or not. The public address changes after every stop and start, so `API_URL` must be updated |
-| Stop / terminate | Stop the instance after each session; terminate it after grading |
+| Account | AWS Academy Learner Lab sandbox: budget set by the course (no Billing/Budgets access), a session timer (click **Start Lab** again before it reaches 0:00) |
+| Region | **us-east-1** (N. Virginia); the sandbox only allows us-east-1 and us-west-2, and `vockey` exists only in us-east-1 |
+| AMI | Ubuntu Server **24.04 LTS**, 64-bit x86 (plain 22.04 is only offered bundled with SQL Server, which fails on t3.micro). Its Python is 3.12, so Python **3.10** is installed alongside from the `deadsnakes` PPA and the venv is built with `python3.10` (model built with 3.10.10) |
+| Instance type | **t3.micro** (2 vCPU, 1 GiB; the sandbox allows nano/micro/small of t2/t3); the API uses about 160 MB of memory |
+| Key pair | The pre-provisioned **`vockey`**, downloaded from the lab portal as `labsuser.pem` / `vockey.pem`, kept in `~/.ssh` **outside the project** with `chmod 400` |
+| Security group | SSH 22 from **My IP** only, custom TCP 8000 from `0.0.0.0/0` for the demo (a trade-off: no login, no HTTPS; close it after grading), nothing else. Typed as `civicai-sg`, but the console named it `launch-wizard-1` |
+| Disk | Default 8 GiB gp3 (sandbox cap 35 GiB) |
+| Elastic IP | Skipped. The public address changes after every stop and start, so `API_URL` and Postman's `base_url` must be updated |
+| Deployed instance | `civicai-api` (`i-068f56bcdbc5f6b4d`), us-east-1c, last seen at 3.88.224.14 (changes on restart) |
+| Stop / terminate | Stop the instance between sittings; after grading, delete the port 8000 rule and terminate it (or let the lab session end) |
 
 **Files copied to the server** (11 files, about 1.9 MB, under `/home/ubuntu/civicai/`): `app/__init__.py`, `app/main.py`, `app/predictor.py`, `app/schemas.py`; `src/__init__.py`, `src/features.py`, `src/preprocessing.py` (the only three `src` files the API and the saved model import); `models/model.joblib`, `models/model_meta.json`; `requirements-api.txt`; `deploy/civicai.service`. **Never** `data/`, `notebooks/`, `reports/`, `tests/`, `docs/`, `.git`, a `.pem`/`.key` file or `.env`. `src/check_saved_model.py` and `data/sample_requests.json` are not copied: the smoke test is run from the laptop.
 
-**Steps on the server** (exact commands in `ec2_setup.md`): install `python3-venv` and `python3-pip`; `python3 -m venv venv`; `pip install --no-cache-dir -r requirements-api.txt` (not the full `requirements.txt`; scikit-learn 1.7.2 must match `model_meta.json`); a foreground test with `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` from the project root; install the unit (`sudo cp ... /etc/systemd/system/`, `daemon-reload`, `enable --now`); check with `systemctl status civicai` and `journalctl -u civicai -f`; reboot test (the service must come back by itself); to update the model, copy again and `sudo systemctl restart civicai`.
+**Steps on the server** (exact commands in `ec2_setup.md`): add the `deadsnakes` PPA and install `python3.10`, `python3.10-venv` and `python3-pip`; `python3.10 -m venv venv`; `pip install --no-cache-dir -r requirements-api.txt` (not the full `requirements.txt`; scikit-learn 1.7.2 must match `model_meta.json`); a foreground test with `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` from the project root; install the unit (`sudo cp ... /etc/systemd/system/`, `daemon-reload`, `enable --now`); check with `systemctl status civicai` and `journalctl -u civicai -f`; reboot test (the service must come back by itself); to update the model, copy again and `sudo systemctl restart civicai`.
 
 **`deploy/civicai.service`** (comments omitted here; the file explains every line):
 
